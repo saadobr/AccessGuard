@@ -6,6 +6,7 @@
         </div>
         <nav aria-label="Sections du centre de sécurité" class="security-nav">
             <a href="#security-overview">Activité</a>
+            <a href="#traffic-panel">Trafic & Débit</a>
             <a href="#incident-panel">Incidents</a>
             <a href="#audit-journal">Journal</a>
         </nav>
@@ -23,6 +24,22 @@
                 <div class="panel-header"><h3 id="security-policy-title">Protections en vigueur</h3></div>
                 <div id="security-policy" class="panel-body">Chargement des paramètres…</div>
             </section>
+        </div>
+    </section>
+
+    <section class="panel soc-panel" id="traffic-panel" aria-labelledby="traffic-heading">
+        <div class="panel-header">
+            <div>
+                <h2 id="traffic-heading">Analyse du trafic &amp; régulateur de débit</h2>
+                <p>Adapte automatiquement le taux d’accès autorisé selon l’heure et les pics d’affluence.</p>
+            </div>
+            <button type="button" class="button secondary" id="refresh-traffic">Réanalyser le trafic</button>
+        </div>
+        <div class="panel-body">
+            <div id="traffic-indicators" class="security-indicators" aria-live="polite"></div>
+            <p id="traffic-reason" class="traffic-reason" role="status">Chargement de l’analyse du trafic…</p>
+            <div id="traffic-graph" class="traffic-graph" aria-label="Graphique de synthèse du trafic et du débit sur 24 heures"></div>
+            <div id="traffic-legend" class="traffic-legend"></div>
         </div>
     </section>
 
@@ -50,7 +67,12 @@
     </section>
 
     <section class="panel soc-panel" id="audit-journal" aria-labelledby="audit-journal-title">
-        <div class="panel-header"><div><h2 id="audit-journal-title">Journal d’audit</h2><p>Consultez les événements, comptes et changements de permissions.</p></div><button class="button secondary" id="export-audit" type="button" hidden>Exporter le CSV</button></div>
+        <div class="panel-header"><div><h2 id="audit-journal-title">Journal d’audit</h2><p>Consultez les événements, comptes et changements de permissions.</p></div>
+            <div class="button-row">
+                <button class="button secondary" id="refresh-audit" type="button" aria-controls="audit-table">Actualiser le journal</button>
+                <button class="button secondary" id="export-audit" type="button" hidden>Exporter le CSV</button>
+            </div>
+        </div>
         <div class="panel-body">
             <form id="audit-filters" class="security-filters">
                 <label>Rechercher <input type="search" id="audit-search" maxlength="120" placeholder="Compte, action ou IP" /></label>

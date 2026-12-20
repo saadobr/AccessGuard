@@ -1,3 +1,5 @@
 <Solution>
   <Project Path="AccessGuard/AccessGuard.csproj" />
+  <Project Path="SiteX/SiteX.csproj" />
+  <Project Path="TrafficAnalyzer/TrafficAnalyzer.csproj" />
 </Solution>

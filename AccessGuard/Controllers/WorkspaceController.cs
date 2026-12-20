@@ -61,10 +61,10 @@ public class WorkspaceController(AppDbContext db,UserManager<AppUser> users,IAut
         for(var i=0;i<3;i++)for(var j=0;j<6;j++)if(r.Matrix[i][j])db.RolePermissions.Add(new RolePermission{Role=Permissions.Roles[i],Permission=Permissions.All[j]});
         await audit.WriteAsync("Modification des permissions","Rôles");await tx.CommitAsync();return Ok(new{message="Permissions enregistrées."});
     }
-    private static object LogDto(AuditEvent e)=>new{id=e.Id,time=DateTime.SpecifyKind(e.Time,DateTimeKind.Utc),user=e.Actor,action=e.Action,resource=e.Resource,result=e.Result,blocked=e.Result=="Bloqué",ip=e.Ip};
+    private static object LogDto(AuditEvent e){var f=IpAddressFormatter.Format(e.Ip);return new{id=e.Id,time=DateTime.SpecifyKind(e.Time,DateTimeKind.Utc),user=e.Actor,action=e.Action,resource=e.Resource,result=e.Result,blocked=e.Result=="Bloqué",ip=e.Ip,ipDisplay=f.Primary,ipDetail=f.Detail,ipFull=f.FullText};}
     private IQueryable<AuditEvent> Filter(string? query,string? result,string? from,string? to){
         var q=db.AuditEvents.AsNoTracking();
-        if(!string.IsNullOrWhiteSpace(query)){var s=SearchText.Normalize(query);q=q.Where(e=>e.SearchText.Contains(s)||e.Ip.Contains(s));}
+        if(!string.IsNullOrWhiteSpace(query)){var raw=query.Trim().ToLowerInvariant();var s=SearchText.Normalize(query);var matchesLoopback="127.0.0.1".Contains(raw)||IpAddressFormatter.ExpandedLoopbackV6.Contains(raw);q=q.Where(e=>e.SearchText.Contains(s)||e.Ip.Contains(raw)||(matchesLoopback&&e.Ip=="::1"));}
         if(result=="unsuccessful")q=q.Where(e=>e.Result!="Succès");else if(!string.IsNullOrEmpty(result))q=q.Where(e=>e.Result==result);
         if(DateTime.TryParseExact(from,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var start))q=q.Where(e=>e.Time>=start);
         if(DateTime.TryParseExact(to,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var end)){end=end.AddDays(1);q=q.Where(e=>e.Time<end);}
@@ -106,8 +106,28 @@ public class WorkspaceController(AppDbContext db,UserManager<AppUser> users,IAut
         };
     }
 
-    [HttpGet("audit/metrics"),Authorize(Policy="audit.read")]
-    public async Task<IActionResult> SecurityMetrics([FromServices] SecurityAnalytics metrics) => Ok(await metrics.GetAsync());
+    [HttpGet("audit/metrics")]
+    public async Task<IActionResult> SecurityMetrics([FromServices] ISecurityAnalytics metrics)
+    {
+        var overview = await metrics.GetAsync();
+        return overview is null ? Forbid() : Ok(overview);
+    }
+
+    [HttpGet("audit/traffic"), Authorize(Policy = "audit.read")]
+    public IActionResult TrafficProfile([FromServices] TrafficRegulator regulator) =>
+        Ok(regulator.GetSnapshot());
+
+    [HttpPost("audit/traffic/refresh"), Authorize(Policy = "audit.read")]
+    public async Task<IActionResult> RefreshTraffic([FromServices] TrafficRegulator regulator) =>
+        Ok(await regulator.RefreshAsync(db, HttpContext.RequestAborted));
+
+    [HttpGet("audit/traffic/simulate"), Authorize(Policy = "audit.read")]
+    public IActionResult SimulateTrafficHour([FromServices] TrafficRegulator regulator, int hour)
+    {
+        if (hour is < 0 or > 23) return BadRequest(new { message = "L’heure doit être comprise entre 0 et 23." });
+        var target = DateTime.Today.AddHours(hour);
+        return Ok(regulator.GetCurrentDecision(target));
+    }
 
     [HttpGet("audit/incidents/accounts/{id}"),Authorize(Policy="audit.read")]
     public async Task<IActionResult> AccountIncident(string id, [FromServices] AuditIncidents incidents) =>
@@ -117,7 +137,7 @@ public class WorkspaceController(AppDbContext db,UserManager<AppUser> users,IAut
     public async Task<IActionResult> Export(string? query,string? result,string? from,string? to){
         var events=await Filter(query,result,from,to).OrderByDescending(e=>e.Id).Take(10000).ToListAsync();
         static string Cell(string s)=>"\""+(s.Length>0&&"=+-@\t\r".Contains(s[0])?"'":"")+s.Replace("\"","\"\"")+"\"";
-        var csv=new StringBuilder("Date UTC;Utilisateur;Événement;Ressource;Résultat;Adresse IP\r\n");foreach(var e in events)csv.AppendLine(string.Join(';',new[]{e.Time.ToString("O"),e.Actor,e.Action,e.Resource,e.Result,e.Ip}.Select(Cell)));
+        var csv=new StringBuilder("Date UTC;Utilisateur;Événement;Ressource;Résultat;Adresse IP\r\n");foreach(var e in events)csv.AppendLine(string.Join(';',new[]{e.Time.ToString("O"),e.Actor,e.Action,e.Resource,e.Result,IpAddressFormatter.Format(e.Ip).FullText}.Select(Cell)));
         await audit.WriteAsync("Export du journal","Audit");return File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv.ToString())).ToArray(),"text/csv; charset=utf-8","accessguard-audit.csv");
     }
 }

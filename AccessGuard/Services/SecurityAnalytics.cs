@@ -6,9 +6,9 @@ using static AccessGuard.Services.BruteForceProtection;
 
 namespace AccessGuard.Services;
 
-public sealed class SecurityAnalytics(AppDbContext db, IOptions<BruteForceOptions> bruteForce, IOptions<IdentityOptions> identity)
+public sealed class SecurityAnalytics(AppDbContext db, IOptions<BruteForceOptions> bruteForce, IOptions<IdentityOptions> identity) : ISecurityAnalytics
 {
-    public async Task<Overview> GetAsync()
+    public async Task<Overview?> GetAsync()
     {
         var now = DateTime.UtcNow;
         var from = now.Date.AddDays(-6);

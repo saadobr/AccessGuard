@@ -7,21 +7,22 @@
 <!DOCTYPE html><html lang="fr"><head>
 <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="theme-color" content="#edf2f5" />
 <title>@ViewData["Title"] · AccessGuard</title>
+<link rel="icon" type="image/png" href="~/images/accessguard-logo.png" asp-append-version="true" />
 <script>try{if(!sessionStorage.getItem('ag-entered-v1')){document.documentElement.classList.add('first-entry');sessionStorage.setItem('ag-entered-v1','1');}}catch{}</script>
 <link rel="stylesheet" href="~/css/professional.css" asp-append-version="true" />
 @await RenderSectionAsync("Styles", required: false)
 </head><body>
-<div class="entry-screen" tabindex="-1" role="region" aria-labelledby="entry-title"><div class="entry-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v6c0 4-5 7-8 9-3-2-8-5-8-9V6Z"/><path d="m8 12 3 3 5-6"/></svg></div><strong id="entry-title">AccessGuard<span>.</span></strong><span class="entry-caption" id="entry-stage" role="status" aria-live="polite">VOTRE ESPACE DE GESTION DES ACCÈS</span><span class="entry-line" aria-hidden="true"></span><span class="entry-context">Ouverture du portail AccessGuard</span></div>
+<div class="entry-screen" tabindex="-1" role="region" aria-labelledby="entry-title"><div class="entry-mark entry-mark-logo"><img class="entry-logo" src="~/images/accessguard-logo.png" asp-append-version="true" alt="" /></div><strong id="entry-title">AccessGuard<span>.</span></strong><span class="entry-caption" id="entry-stage" role="status" aria-live="polite">VOTRE ESPACE DE GESTION DES ACCÈS</span><span class="entry-line" aria-hidden="true"></span><span class="entry-context">Ouverture du portail AccessGuard</span></div>
 <a class="skip-link" href="#main-content">Aller au contenu</a>
 <div class="app-shell @(authPage ? "auth-shell" : "")" data-page="@(currentPage)">
-<header class="workspace-header"><a class="brand" href="/" aria-label="AccessGuard, vue d’ensemble"><span class="brand-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v6c0 4-5 7-8 9-3-2-8-5-8-9V6Z"/><path d="m8 12 3 3 5-6"/></svg></span><span>AccessGuard<span class="brand-dot">.</span><small>IDENTITÉS & ACCÈS</small></span></a>
+<header class="workspace-header"><a class="brand" href="/" aria-label="AccessGuard, vue d’ensemble"><img class="brand-logo" src="~/images/accessguard-logo.png" asp-append-version="true" alt="AccessGuard" /></a>
 @if (!isLoginPage)
 {
 <button type="button" id="open-command" class="command-trigger" aria-haspopup="dialog" aria-controls="command-palette" aria-label="Rechercher un écran"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg><span>Rechercher</span><kbd>Ctrl K</kbd></button>
 }
 </header>
-<main id="main-content" tabindex="-1"><div class="environment-strip"><span class="workspace-label"><span class="workspace-dot"></span>Organisation AccessGuard <span class="workspace-separator">/</span> Console d’administration</span><span class="demo-label">Base SQLite · accès contrôlés</span></div>@RenderBody()</main>
-<footer><span class="footer-brand">AccessGuard .NET <small>Projet académique</small></span><span class="footer-note">Comptes et permissions contrôlés côté serveur</span><a id="backend-session-link" class="text-link" href="/Portal/Account">Mon compte</a></footer>
+<main id="main-content" tabindex="-1">@RenderBody()</main>
+<footer><a id="backend-session-link" class="text-link" href="/Portal/Account">Mon compte</a></footer>
 </div>
 @if (!isLoginPage)
 {

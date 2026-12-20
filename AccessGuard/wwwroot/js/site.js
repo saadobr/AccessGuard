@@ -28,14 +28,55 @@
   const resultBadge = text => badge(text,text==='Succès'?'success':(text==='Échec'||text==='Bloqué')?'danger':'warning');
   const person = u => `<div class="person"><span class="avatar">${esc(initials(u.name))}</span><div><strong>${esc(u.name)}</strong><small>${esc(u.email)}</small></div></div>`;
   const heading = (title,sub,action='') => `<div class="page-heading"><div><p class="section-label">ACCESSGUARD / GESTION DES IDENTITÉS</p><h1>${title}</h1><p class="subtitle">${sub}</p></div>${action}</div>`;
-  function auditTable(logs){return `<div class="table-wrap"><table><thead><tr><th>Utilisateur</th><th>Événement</th><th>Ressource</th><th>Date et heure UTC</th><th>Résultat</th><th>Adresse IP</th></tr></thead><tbody>${logs.length?logs.map(l=>`<tr class="audit-row" data-result="${esc(l.result)}"><td><strong>${esc(l.user)}</strong></td><td>${esc(l.action)}</td><td>${esc(l.resource)}</td><td class="timestamp">${date(l.time)}</td><td>${resultBadge(l.result)}</td><td class="mono">${esc(l.ip||'—')}</td></tr>`).join(''):'<tr><td colspan="6" class="empty">Aucun événement ne correspond aux filtres.</td></tr>'}</tbody></table></div>`;}
+  function expandIpv6(ip){
+    const s = String(ip || '').trim();
+    if(!s.includes(':'))return null;
+    if(s.toLowerCase().startsWith('::ffff:') && s.includes('.'))return s.slice(7);
+    const parts = s.split('::');
+    if(parts.length > 2)return s;
+    const left = parts[0] ? parts[0].split(':') : [];
+    const right = parts.length === 2 && parts[1] ? parts[1].split(':') : [];
+    const missing = 8 - left.length - right.length;
+    if(missing < 0)return s;
+    const full = [...left, ...Array(parts.length === 2 ? missing : 0).fill('0'), ...right];
+    if(full.length !== 8)return s;
+    return full.map(g => g.padStart(4, '0').toLowerCase()).join(':');
+  }
+  function formatIpParts(ip, ipDisplay, ipDetail){
+    if(ipDisplay)return {primary:ipDisplay, detail:ipDetail || null};
+    const raw = String(ip || '').trim();
+    if(!raw)return {primary:'—', detail:null};
+    if(raw.includes(':')){
+      const expanded = expandIpv6(raw);
+      if(expanded && !expanded.includes(':'))return {primary:expanded, detail:null};
+      if(expanded === '0000:0000:0000:0000:0000:0000:0000:0001')return {primary:'127.0.0.1', detail:expanded};
+      return {primary:expanded || raw, detail:null};
+    }
+    return {primary:raw, detail:null};
+  }
+  function formatIpHtml(ip, ipDisplay, ipDetail){
+    const {primary, detail} = formatIpParts(ip, ipDisplay, ipDetail);
+    return detail ? `<span class="ip-primary">${esc(primary)}</span><small class="ip-detail">${esc(detail)}</small>` : `<span class="ip-primary">${esc(primary)}</span>`;
+  }
+  function formatIpText(ip){
+    const {primary, detail} = formatIpParts(ip);
+    return detail ? `${primary} (${detail})` : primary;
+  }
+  const formatTarget = value => (value && !String(value).includes('@') && String(value).includes(':')) ? formatIpHtml(value) : esc(value || '—');
+  const formatTargetText = value => (value && !String(value).includes('@') && String(value).includes(':')) ? formatIpText(value) : String(value || '—');
+  function auditTable(logs){return `<div class="table-wrap"><table><thead><tr><th>Utilisateur</th><th>Événement</th><th>Ressource</th><th>Date et heure UTC</th><th>Résultat</th><th>Adresse IP</th></tr></thead><tbody>${logs.length?logs.map(l=>`<tr class="audit-row" data-result="${esc(l.result)}"><td><strong>${esc(l.user)}</strong></td><td>${esc(l.action)}</td><td>${esc(l.resource)}</td><td class="timestamp">${date(l.time)}</td><td>${resultBadge(l.result)}</td><td class="mono ip-cell">${formatIpHtml(l.ip,l.ipDisplay,l.ipDetail)}</td></tr>`).join(''):'<tr><td colspan="6" class="empty">Aucun événement ne correspond aux filtres.</td></tr>'}</tbody></table></div>`;}
   function dashboard(){
     const active=db.users.filter(u=>u.status==='Actif'),missing=active.filter(u=>!u.mfa),issues=db.logs.filter(l=>l.result!=='Succès'),coverage=active.length?Math.round((active.length-missing.length)/active.length*100):0;
     content.innerHTML=`<div class="page-heading"><div><p class="section-label">VOTRE ORGANISATION, EN UN REGARD</p><h1>Vue d’ensemble</h1><p class="subtitle">Les identités à suivre. Les accès à comprendre. Les décisions à prendre.</p></div><a class="button primary" href="/Portal/Users">Gérer les utilisateurs <span aria-hidden="true">↗</span></a></div>
     <dl class="overview-summary"><div><dt>Comptes actifs</dt><dd>${active.length}<small>sur ${db.users.length} utilisateurs</small></dd></div><div><dt>Rôles définis</dt><dd>${roles.length}<small>profils de permissions</small></dd></div><div><dt>Couverture 2FA</dt><dd>${coverage}<span>%</span><small>${active.length-missing.length} comptes actifs configurés</small></dd></div><div><dt>Événements à examiner</dt><dd class="attention-number">${issues.length}<small>échecs, blocages et refus</small></dd></div></dl>
     <div class="overview-grid"><section class="panel priority-panel"><div class="panel-header"><div><h2>Vos priorités</h2><p>Commencez par les points qui demandent une revue.</p></div><span class="priority-count">${[missing.length,issues.length].filter(n=>n>0).length} revues</span></div><div class="priority-body"><a class="priority-item" href="/Portal/Users?review=mfa"><span class="priority-symbol">◉</span><span><strong>${missing.length} compte(s) sans 2FA</strong><small>Comptes actifs · configuration 2FA</small></span><span class="arrow">↗</span></a><a class="priority-item" href="/Portal/Audit?review=unsuccessful"><span class="priority-symbol rose-symbol">!</span><span><strong>${issues.length} événement(s) non abouti(s)</strong><small>Examiner les traces du journal</small></span><span class="arrow">↗</span></a><div class="priority-context"><span class="context-dot"></span><p>Une revue commence par le contexte.<br><strong>Ces indicateurs reflètent les comptes visibles selon vos permissions.</strong></p></div></div></section>
     <section class="panel recent-panel"><div class="panel-header"><div><h2>Activité récente</h2><p>Dernières traces enregistrées dans votre organisation.</p></div><a href="/Portal/Audit" class="text-link">Tout voir ↗</a></div><div class="event-list">${db.logs.slice(0,5).map(l=>`<div class="event-item"><span class="event-dot ${l.result==='Succès'?'good':'alert'}"></span><div><strong>${esc(l.action)}</strong><small>${esc(l.user)} <span>·</span> ${date(l.time)}</small></div>${resultBadge(l.result)}</div>`).join('')}</div></section></div>
+    ${can('audit.read') ? `<section class="panel traffic-dashboard-panel"><div class="panel-header"><div><h2>Résumé du trafic (24h)</h2><p>Volume horaire observé et débit d’accès régulé automatiquement.</p></div><a href="/Portal/Audit#traffic-panel" class="text-link">Détails &amp; régulateur ↗</a></div><div class="panel-body"><div id="dashboard-traffic-graph" class="traffic-graph" aria-live="polite">Chargement du graphique…</div></div></section>` : ''}
     <section class="review-band"><div class="review-band-icon" aria-hidden="true">↳</div><div><h2>Une règle claire pour chaque rôle.</h2><p>Vérifiez la matrice des permissions avant d’attribuer de nouveaux accès.</p></div><a class="button secondary" href="/Portal/Roles">Examiner les permissions ↗</a></section>`;
+    if(can('audit.read')){
+      const host = document.getElementById('dashboard-traffic-graph');
+      if(host)api('/api/audit/traffic').then(data => renderTrafficSummaryGraph(host, data)).catch(error => {host.textContent = statusMessage(error);});
+    }
   }
   function users(){content.innerHTML=heading('Utilisateurs','Gérez les comptes, leurs rôles et leur statut.',`<button class="button primary" id="add-user">Ajouter un utilisateur</button>`)+`<section class="panel"><div class="toolbar"><input id="user-search" type="search" placeholder="Rechercher un nom ou un e-mail…" aria-label="Rechercher un utilisateur"><select id="role-filter" aria-label="Filtrer par rôle"><option value="">Tous les rôles</option>${roles.map(r=>`<option>${r}</option>`).join('')}</select><select id="status-filter" aria-label="Filtrer par statut"><option value="">Tous les statuts</option><option>Actif</option><option>Désactivé</option></select><select id="mfa-filter" aria-label="Filtrer par 2FA"><option value="">Toute configuration 2FA</option><option value="missing">Sans 2FA</option></select><span class="search-count" id="user-count" aria-live="polite"></span><button type="button" class="text-button user-clear" id="clear-users">Effacer les filtres</button></div><div class="table-wrap"><table><thead><tr><th>Utilisateur</th><th>Rôle</th><th>Statut</th><th>2FA</th><th>Action</th></tr></thead><tbody id="user-rows"></tbody></table></div></section><p class="notice-text">Les comptes et leurs autorisations sont enregistrés sur le serveur.</p>`;
     const params=new URLSearchParams(location.search);
@@ -111,7 +152,7 @@
         const {checkedAt,blocks} = await api('/api/audit/incidents');
         serverTime = Date.parse(checkedAt);
         receivedAt = performance.now();
-        blockRows.innerHTML = blocks.map(block => `<tr><td><strong>${esc(block.target)}</strong></td><td>${esc(block.reason)}</td><td class="timestamp">${date(block.expiresAt)}</td><td class="mono" data-expires="${esc(block.expiresAt)}"></td><td>${detailsButton(block.incidentId ?? `accounts/${encodeURIComponent(block.accountId)}`)}</td></tr>`).join('');
+        blockRows.innerHTML = blocks.map(block => `<tr><td class="mono ip-cell">${formatTarget(block.target)}</td><td>${esc(block.reason)}</td><td class="timestamp">${date(block.expiresAt)}</td><td class="mono" data-expires="${esc(block.expiresAt)}"></td><td>${detailsButton(block.incidentId ?? `accounts/${encodeURIComponent(block.accountId)}`)}</td></tr>`).join('');
         status.textContent = '';
         updateCountdowns();
       }catch(error){status.textContent = statusMessage(error);}
@@ -126,7 +167,7 @@
         const queue = await api(`/api/audit/queue?${params}`);
         if(sequence!==queueRequest)return;
         currentPage = queue.page;
-        recent.innerHTML = queue.items.length ? queue.items.map(item => `<tr><td><strong>${esc(item.reason)}</strong><small class="security-table-meta">${date(item.time)}</small></td><td>${esc(item.target)}</td><td>${incidentSeverityBadge(item.severity)}</td><td>${incidentStatusBadge(item.status)}</td><td>${esc(item.owner||'Sans responsable')}</td><td>${detailsButton(item.id)}</td></tr>`).join('') : '<tr><td colspan="6" class="empty">Aucun incident pour ces filtres.</td></tr>';
+        recent.innerHTML = queue.items.length ? queue.items.map(item => `<tr><td><strong>${esc(item.reason)}</strong><small class="security-table-meta">${date(item.time)}</small></td><td class="mono ip-cell">${formatTarget(item.target)}</td><td>${incidentSeverityBadge(item.severity)}</td><td>${incidentStatusBadge(item.status)}</td><td>${esc(item.owner||'Sans responsable')}</td><td>${detailsButton(item.id)}</td></tr>`).join('') : '<tr><td colspan="6" class="empty">Aucun incident pour ces filtres.</td></tr>';
         queueStatus.textContent = `${queue.total} incident(s) · Page ${queue.page} sur ${queue.pages}`;
         previous.disabled = queue.page<=1;
         next.disabled = queue.page>=queue.pages;
@@ -147,9 +188,9 @@
         const {incident,total,ips,accounts,attempts,review} = await api(`/api/audit/incidents/${path}`);
         if(sequence!==detailRequest || !dialog.open)return;
         const targets = accounts.map(esc).join(', ') || 'Aucun compte identifié';
-        const addresses = ips.map(esc).join(', ') || 'Aucune IP enregistrée';
+        const addresses = ips.map(ip => esc(formatIpText(ip))).join(', ') || 'Aucune IP enregistrée';
         const count = total > attempts.length ? `${attempts.length} sur ${total} tentatives` : `${total} tentative(s)`;
-        detail.innerHTML = `<h3>${esc(incident.reason)}</h3><p>${esc(incident.target)} · ${date(incident.time)} UTC</p><dl class="incident-facts"><div><dt>Comptes identifiés</dt><dd>${targets}</dd></div><div><dt>IP observées</dt><dd>${addresses}</dd></div></dl>${incidentReview(review)}<h3>Tentatives dans le journal</h3><p>${count}</p>${auditTable(attempts)}`;
+        detail.innerHTML = `<h3>${esc(incident.reason)}</h3><p>${esc(formatTargetText(incident.target))} · ${date(incident.time)} UTC</p><dl class="incident-facts"><div><dt>Comptes identifiés</dt><dd>${targets}</dd></div><div><dt>IP observées</dt><dd>${addresses}</dd></div></dl>${incidentReview(review)}<h3>Tentatives dans le journal</h3><p>${count}</p>${auditTable(attempts)}`;
         document.getElementById('incident-review-form')?.addEventListener('submit', async event => {
           event.preventDefault();
           const form = event.currentTarget;
@@ -206,6 +247,166 @@
     }catch(error){chart.textContent = statusMessage(error);rules.textContent = 'Paramètres indisponibles.';}
   }
 
+  const trafficTierClass = tier => ({'Pic':'peak','Élevé':'high','Normal':'normal','Faible':'low'})[tier] || 'normal';
+  const trafficTierBadge = tier => badge(tier, ({'Pic':'danger','Élevé':'warning','Normal':'neutral','Faible':'success'})[tier] || 'neutral');
+  const trafficTierColor = tier => ({'Pic':'#b4533a','Élevé':'#c98a2e','Normal':'#3e8578','Faible':'#7ea3b5'})[tier] || '#7ea3b5';
+
+  function renderTrafficSummaryGraph(container, data){
+    const hours = data.hours || [];
+    if(!hours.length){container.textContent = 'Aucune donnée horaire disponible.';return;}
+    const cur = data.current;
+    const W = 880, H = 264, padL = 48, padR = 56, padT = 32, padB = 34;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const stepX = plotW / hours.length;
+    const barW = Math.max(10, stepX * 0.56);
+    const maxVolRaw = Math.max(1, ...hours.map(h => h.totalVolume));
+    const maxVol = maxVolRaw <= 4 ? 4 : Math.ceil(maxVolRaw / 4) * 4;
+    const maxLim = Math.max(60, Math.ceil(data.policy.maxPermitLimit / 30) * 30);
+    const xCenter = i => padL + stepX * (i + 0.5);
+    const yVol = v => padT + plotH - (v / maxVol) * plotH;
+    const yLim = l => padT + plotH - (l / maxLim) * plotH;
+
+    const gradId = `tg-${Math.random().toString(36).slice(2,8)}`;
+    const grid = [0, 0.25, 0.5, 0.75, 1].map(frac => {
+      const y = (padT + plotH - frac * plotH).toFixed(1);
+      const volTick = Math.round(maxVol * frac);
+      const limTick = Math.round(maxLim * frac);
+      return `<line x1="${padL}" y1="${y}" x2="${W-padR}" y2="${y}" class="tg-grid" />`
+        + `<text x="${padL-8}" y="${Number(y)+3}" text-anchor="end" class="tg-axis">${volTick}</text>`
+        + `<text x="${W-padR+8}" y="${Number(y)+3}" text-anchor="start" class="tg-axis tg-axis-rate">${limTick}</text>`;
+    }).join('');
+
+    const currentX = (padL + cur.currentHour * stepX).toFixed(1);
+    const currentCx = xCenter(cur.currentHour).toFixed(1);
+    const currentBand = `<rect x="${currentX}" y="${padT}" width="${stepX.toFixed(1)}" height="${plotH}" class="tg-current-band" />`
+      + `<line x1="${currentCx}" y1="${padT}" x2="${currentCx}" y2="${padT+plotH}" class="tg-current-line" />`;
+
+    const barsSvg = hours.map((h, i) => {
+      const valHeight = data.totalObserved > 0 ? Math.max(h.totalVolume > 0 ? 4 : 0, (h.totalVolume / maxVol) * plotH) : 0;
+      const x = (xCenter(i) - barW / 2).toFixed(1);
+      const y = (padT + plotH - valHeight).toFixed(1);
+      return `<rect x="${x}" y="${y}" width="${barW.toFixed(1)}" height="${valHeight.toFixed(1)}" rx="4" fill="${trafficTierColor(h.tier)}" fill-opacity="0.72" class="tg-bar" data-hour="${h.hour}" />`;
+    }).join('');
+
+    const ratePts = hours.map((h, i) => `${xCenter(i).toFixed(1)},${yLim(h.permitLimit).toFixed(1)}`);
+    const linePath = `M ${ratePts.join(' L ')}`;
+    const areaPath = `M ${xCenter(0).toFixed(1)},${(padT+plotH).toFixed(1)} L ${ratePts.join(' L ')} L ${xCenter(hours.length-1).toFixed(1)},${(padT+plotH).toFixed(1)} Z`;
+
+    const dotsSvg = hours.map((h, i) => {
+      const cx = xCenter(i).toFixed(1), cy = yLim(h.permitLimit).toFixed(1);
+      const isKey = h.hour === data.peakHour || h.hour === cur.currentHour;
+      return `<circle cx="${cx}" cy="${cy}" r="${isKey ? 4.5 : 3}" class="tg-dot${h.hour===data.peakHour?' is-peak':''}${h.hour===cur.currentHour?' is-current':''}" data-hour="${h.hour}" />`;
+    }).join('');
+
+    const peakH = hours[data.peakHour];
+    const peakX = Math.max(padL + 52, Math.min(W - padR - 52, xCenter(data.peakHour)));
+    const peakLabel = data.peakVolume > 0 ? `Pic · ${peakH.label} (${data.peakVolume})` : `Pic · ${peakH.label}`;
+    const peakTag = `<g class="tg-peak-tag" transform="translate(${peakX.toFixed(1)},${padT - 12})">`
+      + `<rect x="-48" y="-12" width="96" height="20" rx="10" /><text x="0" y="2" text-anchor="middle">${esc(peakLabel)}</text></g>`;
+
+    const xLabels = hours.map((h, i) => (i % 2 === 0 || i === 23)
+      ? `<text x="${xCenter(i).toFixed(1)}" y="${H-10}" text-anchor="middle" class="tg-axis${h.hour===cur.currentHour?' is-current':''}">${esc(h.label)}</text>`
+      : '').join('');
+
+    const hits = hours.map((h, i) => `<rect x="${(padL + i * stepX).toFixed(1)}" y="${padT}" width="${stepX.toFixed(1)}" height="${plotH}" class="tg-hit" tabindex="0" role="button" aria-label="${esc(`${h.label} : ${h.totalVolume} événements, trafic ${h.tier}, débit ${h.permitLimit} requêtes par minute`)}" data-hour="${h.hour}" />`).join('');
+
+    const formatReadout = h => `${trafficTierBadge(h.tier)} <strong>${esc(h.label)}00</strong>`
+      + `<span>${h.totalVolume} événement(s)</span>`
+      + `<span>Débit auth : <strong>${h.permitLimit} req/min</strong></span>`
+      + `<span>Accès global : <strong>${h.permitLimit * 2} req/min</strong></span>`
+      + (h.hour === cur.currentHour ? '<span class="tg-now-pill">Heure actuelle</span>' : '')
+      + (h.hour === data.peakHour ? '<span class="tg-peak-pill">Heure de pic</span>' : '');
+
+    container.innerHTML = `<div class="traffic-readout" aria-live="polite">${formatReadout(hours[cur.currentHour])}</div>
+      <div class="traffic-svg-wrap">
+        <svg class="traffic-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Graphique du volume de trafic et du débit autorisé sur 24 heures">
+          <defs>
+            <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#17657a" stop-opacity="0.22" />
+              <stop offset="100%" stop-color="#17657a" stop-opacity="0.01" />
+            </linearGradient>
+          </defs>
+          <text x="${padL-8}" y="14" text-anchor="end" class="tg-axis-title">Trafic</text>
+          <text x="${W-padR+8}" y="14" text-anchor="start" class="tg-axis-title tg-axis-rate">req/min</text>
+          ${grid}
+          ${currentBand}
+          <path d="${areaPath}" fill="url(#${gradId})" />
+          ${barsSvg}
+          <path d="${linePath}" class="tg-rate-line" />
+          ${dotsSvg}
+          ${peakTag}
+          ${xLabels}
+          ${hits}
+        </svg>
+      </div>`;
+
+    const readout = container.querySelector('.traffic-readout');
+    const selectHour = idx => {
+      const h = hours[idx];
+      if(!h || !readout) return;
+      readout.innerHTML = formatReadout(h);
+      container.querySelectorAll('.tg-bar,.tg-dot').forEach(el => el.classList.toggle('is-hover', Number(el.dataset.hour) === idx));
+    };
+    container.querySelectorAll('.tg-hit').forEach(hit => {
+      const idx = Number(hit.dataset.hour);
+      hit.addEventListener('mouseenter', () => selectHour(idx));
+      hit.addEventListener('focus', () => selectHour(idx));
+    });
+    container.querySelector('.traffic-svg')?.addEventListener('mouseleave', () => {
+      if(readout) readout.innerHTML = formatReadout(hours[cur.currentHour]);
+      container.querySelectorAll('.tg-bar,.tg-dot').forEach(el => el.classList.remove('is-hover'));
+    });
+  }
+
+  function bindTrafficRegulator(){
+    const indicators = document.getElementById('traffic-indicators');
+    const reason = document.getElementById('traffic-reason');
+    const graph = document.getElementById('traffic-graph');
+    const legend = document.getElementById('traffic-legend');
+    const refreshButton = document.getElementById('refresh-traffic');
+    if(!indicators||!graph)return;
+
+    function renderTraffic(data){
+      const stat = (label,value,detail) => `<div class="security-stat"><span>${label}</span><strong>${value}</strong><small>${detail}</small></div>`;
+      const cur = data.current;
+      const modeLabel = data.mode === 'adaptatif' ? 'Adaptatif' : 'Horaire par défaut';
+      const modeDetail = data.mode === 'adaptatif'
+        ? `${data.totalObserved} requêtes/événements (${data.lookbackDays} j)`
+        : `${data.totalObserved}/${data.policy.minSamplesForAdaptive} échantillons · pic ${String(data.policy.defaultPeakStartHour).padStart(2,'0')}h–${String(data.policy.defaultPeakEndHour).padStart(2,'0')}h`;
+      indicators.innerHTML = stat('Débit autorisé actuel',`${cur.permitLimit} req/min`,`Heure locale ${String(cur.currentHour).padStart(2,'0')}h · accès global ${cur.permitLimit*2}/min`)
+        + stat('Niveau de trafic',esc(cur.tier),`Moyenne ${data.averageHourlyVolume} / heure`)
+        + stat('Heure de pic détectée',`${String(data.peakHour).padStart(2,'0')}h00`,data.peakVolume > 0 ? `${data.peakVolume} événements observés` : `Plage par défaut dès ${String(data.policy.defaultPeakStartHour).padStart(2,'0')}h`)
+        + stat('Mode de régulation',modeLabel,modeDetail);
+      reason.innerHTML = `${trafficTierBadge(cur.tier)} <span>${esc(cur.reason)}</span>`;
+
+      renderTrafficSummaryGraph(graph, data);
+
+      legend.innerHTML = `<span><i class="traffic-dot traffic-tier-peak"></i>Pic (jusqu’à ${data.policy.maxPermitLimit} req/min)</span>`
+        + `<span><i class="traffic-dot traffic-tier-high"></i>Élevé (${data.policy.highPermitLimit} req/min)</span>`
+        + `<span><i class="traffic-dot traffic-tier-normal"></i>Normal (${data.policy.basePermitLimit} req/min)</span>`
+        + `<span><i class="traffic-dot traffic-tier-low"></i>Faible (${data.policy.minPermitLimit} req/min)</span>`
+        + `<span><i class="traffic-line-key"></i>Courbe = débit autorisé (req/min)</span>`
+        + `<span class="traffic-now-key">Zone bleue = heure actuelle (${String(cur.currentHour).padStart(2,'0')}h)</span>`;
+    }
+
+    async function loadTraffic(force = false){
+      refreshButton.disabled = true;
+      refreshButton.textContent = force ? 'Analyse…' : 'Chargement…';
+      try{
+        const data = await api(force ? '/api/audit/traffic/refresh' : '/api/audit/traffic', force ? 'POST' : 'GET');
+        renderTraffic(data);
+        if(force)toast('Analyse du trafic mise à jour.');
+      }catch(error){reason.textContent = statusMessage(error);}
+      finally{
+        refreshButton.disabled = false;
+        refreshButton.textContent = 'Réanalyser le trafic';
+      }
+    }
+
+    refreshButton.addEventListener('click', () => loadTraffic(true));
+    loadTraffic(false);
+  }
+
   function audit(){
     const search = document.getElementById('audit-search');
     const result = document.getElementById('result-filter');
@@ -213,16 +414,26 @@
     const to = document.getElementById('audit-to');
     const count = document.getElementById('audit-count');
     const exportButton = document.getElementById('export-audit');
+    const refreshButton = document.getElementById('refresh-audit');
     let auditSequence = 0;
     const auditParams = () => new URLSearchParams({query:search.value.trim(),result:result.value,from:from.value,to:to.value});
     const refresh = async () => {
       const sequence = ++auditSequence;
+      refreshButton.disabled = true;
+      refreshButton.textContent = 'Actualisation…';
       try{
         const response = await api('/api/audit?'+auditParams());
         if(sequence!==auditSequence)return;
         document.getElementById('audit-table').innerHTML = auditTable(response.logs);
         count.textContent = `${response.total} événement(s) · 500 derniers au maximum`;
-      }catch(error){if(sequence===auditSequence)count.textContent = statusMessage(error);}
+      }catch(error){
+        if(sequence===auditSequence)count.textContent = statusMessage(error);
+      }finally{
+        if(sequence===auditSequence){
+          refreshButton.disabled = false;
+          refreshButton.textContent = 'Actualiser le journal';
+        }
+      }
     };
     document.addEventListener('keydown',event => {
       if(event.key==='/'&&!document.querySelector('dialog[open]')&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)){
@@ -230,6 +441,7 @@
       }
     });
     if(new URLSearchParams(location.search).get('review')==='unsuccessful')result.value = 'unsuccessful';
+    refreshButton.addEventListener('click', refresh);
     document.getElementById('audit-filters').addEventListener('submit',event => {event.preventDefault();refresh();});
     document.getElementById('clear-audit').onclick = () => {
       document.getElementById('audit-filters').reset();
@@ -239,6 +451,7 @@
     exportButton.hidden = !can('audit.export');
     exportButton.onclick = () => {location.assign('/api/audit/export?'+auditParams());};
     bindIncidents();
+    bindTrafficRegulator();
     loadSecurityOverview();
     refresh();
   }

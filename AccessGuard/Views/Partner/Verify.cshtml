@@ -1,0 +1,39 @@
+@model AccessGuard.Services.PartnerPage
+@{ Layout = null; }
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>@Model.Name · AccessGuard</title>
+<link rel="icon" type="image/png" href="~/images/accessguard-logo.png" asp-append-version="true">
+<link rel="stylesheet" href="~/css/partner.css" asp-append-version="true">
+</head><body><main>
+<header><img class="partner-logo" src="~/images/accessguard-logo.png" asp-append-version="true" alt="AccessGuard"></header>
+<section>
+<p class="site">@Model.Name</p>
+@if (Model.Ticket == null) {
+    <h1>Accès refusé</h1>
+    <p role="alert">Désolé, vous n’êtes pas autorisé à accéder à ce site pour le moment.</p>
+    <p>Pour réessayer, revenez sur le site et lancez une nouvelle connexion.</p>
+} else if (Model.SecondFactor) {
+    <h1>Vérifiez votre identité</h1>
+    <p>Saisissez le code de votre application d’authentification pour accéder à @Model.Name.</p>
+    <form asp-controller="Partner" asp-action="Factor" method="post">
+        <input type="hidden" name="ticket" value="@Model.Ticket">
+        <label for="code">Code à six chiffres</label>
+        <input id="code" name="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autofocus>
+        <button>Vérifier et continuer</button>
+    </form>
+} else {
+    <h1>Connexion sécurisée</h1>
+    <p>Identifiez-vous pour accéder à <strong>@Model.Name</strong>.</p>
+    @if (Model.Error != null) { <p role="alert">@Model.Error</p> }
+    <form asp-controller="Partner" asp-action="Password" method="post">
+        <input type="hidden" name="ticket" value="@Model.Ticket">
+        <label for="email">Adresse e-mail</label><input id="email" name="email" type="email" autocomplete="username" required autofocus>
+        <label for="password">Mot de passe</label><input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button>Se connecter</button>
+    </form>
+}
+</section>
+<footer lang="en">Secured by AccessGuard</footer>
+</main></body></html>
