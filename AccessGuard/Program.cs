@@ -39,6 +39,7 @@ builder.Services.AddScoped<IAuthorizationHandler,PermissionHandler>();
 builder.Services.AddScoped<AuditService>();builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<PartnerGateway>();
 builder.Services.AddSingleton<TrafficRegulator>();
+builder.Services.AddSingleton<AiRiskScoringService>();
 builder.Services.AddHostedService<TrafficAnalyzerHostedService>();
 builder.Services.AddScoped<BruteForceProtection>();
 builder.Services.AddScoped<AuditIncidents>();

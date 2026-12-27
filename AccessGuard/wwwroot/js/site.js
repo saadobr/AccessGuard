@@ -407,6 +407,129 @@
     loadTraffic(false);
   }
 
+  function bindAiInsights(){
+    const engineBadge = document.getElementById('ai-engine-badge');
+    const indicators = document.getElementById('ai-indicators');
+    const eventsStatus = document.getElementById('ai-events-status');
+    const tableWrap = document.getElementById('ai-events-table-wrap');
+    const rows = document.getElementById('ai-events-rows');
+    const refreshButton = document.getElementById('refresh-ai');
+    const simForm = document.getElementById('ai-simulate-form');
+    const simResult = document.getElementById('ai-sim-result');
+    if(!engineBadge || !indicators || !simForm)return;
+
+    const presets = {
+      normal: {hourOfDay: 10, failedAttempts15m: 0, rolePrivilegeLevel: 1, isWeekend: false, isNewIp: false, twoFactorEnabled: true},
+      suspect: {hourOfDay: 22, failedAttempts15m: 2, rolePrivilegeLevel: 2, isWeekend: false, isNewIp: true, twoFactorEnabled: false},
+      critique: {hourOfDay: 3, failedAttempts15m: 7, rolePrivilegeLevel: 3, isWeekend: true, isNewIp: true, twoFactorEnabled: false}
+    };
+
+    function updateEngineBadge(model){
+      const active = !!model?.isOnnxActive;
+      engineBadge.className = `badge ${active ? 'success' : 'warning'}`;
+      engineBadge.textContent = active ? 'ONNX Active' : 'Fallback';
+      engineBadge.title = model?.fallbackReason || `${model?.engineMode || ''} · ${model?.modelPath || ''}`;
+    }
+
+    function renderInsights(data){
+      updateEngineBadge(data.model);
+      const s = data.summary;
+      const stat = (label, value, detail) => `<div class="security-stat"><span>${label}</span><strong>${value}</strong><small>${detail}</small></div>`;
+      indicators.innerHTML = stat('Moteur d’inférence', esc(data.model.isOnnxActive ? 'ONNX' : 'Fallback'), esc(data.model.engineMode))
+        + stat('Événements analysés', s.totalAnalyzed, 'Traces d’authentification récentes')
+        + stat('Connexions suspectes', s.suspiciousCount, `${s.criticalCount} critique(s) · ${s.highCount} élevée(s)`)
+        + stat('Score moyen / max', `${s.averageRiskScore}<small>/100</small>`, `Pic détecté : ${s.maxRiskScore}/100`);
+
+      const list = data.topRiskEvents || [];
+      if(!list.length){
+        tableWrap.hidden = true;
+        eventsStatus.hidden = false;
+        eventsStatus.textContent = 'Aucun événement d’authentification récent à évaluer. Utilisez le simulateur ci-contre.';
+        return;
+      }
+      eventsStatus.hidden = true;
+      tableWrap.hidden = false;
+      rows.innerHTML = list.map(item => {
+        const p = item.prediction;
+        const factors = (p.factors || []).slice(0, 2).map(f => `<span class="ai-factor-chip">${esc(f)}</span>`).join('');
+        return `<tr>
+          <td><strong class="mono">${p.riskScore}/100</strong> ${incidentSeverityBadge(p.riskLevel)}</td>
+          <td><strong>${esc(item.actor)}</strong><small class="security-table-meta">${esc(item.role)}</small></td>
+          <td>${esc(item.action)}<small class="security-table-meta">${esc(item.result)}</small></td>
+          <td class="mono ip-cell">${formatIpHtml(item.ip, item.ipDisplay, item.ipDetail)}</td>
+          <td><div class="ai-factors">${factors}</div></td>
+          <td class="timestamp">${date(item.time)}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    async function loadInsights(manual = false){
+      refreshButton.disabled = true;
+      refreshButton.textContent = 'Analyse…';
+      try{
+        const data = await api('/api/audit/ai-insights');
+        renderInsights(data);
+        if(manual)toast('Analyse IA actualisée.');
+      }catch(error){
+        eventsStatus.hidden = false;
+        eventsStatus.textContent = statusMessage(error);
+      }finally{
+        refreshButton.disabled = false;
+        refreshButton.textContent = 'Réanalyser IA';
+      }
+    }
+
+    async function runSimulation(){
+      const submit = simForm.querySelector('button[type="submit"]');
+      submit.disabled = true;
+      submit.textContent = 'Évaluation…';
+      try{
+        const payload = {
+          hourOfDay: Number(simForm.elements.hourOfDay.value),
+          isWeekend: simForm.elements.isWeekend.checked,
+          failedAttempts15m: Number(simForm.elements.failedAttempts15m.value),
+          isNewIp: simForm.elements.isNewIp.checked,
+          rolePrivilegeLevel: Number(simForm.elements.rolePrivilegeLevel.value),
+          twoFactorEnabled: simForm.elements.twoFactorEnabled.checked
+        };
+        const res = await api('/api/audit/ai-simulate', 'POST', payload);
+        updateEngineBadge(res.model);
+        const p = res.prediction;
+        const barTone = p.riskLevel === 'critique' || p.riskLevel === 'elevee' ? 'danger' : p.riskLevel === 'moyenne' ? 'warning' : 'success';
+        const factors = (p.factors || []).map(f => `<span class="ai-factor-chip">${esc(f)}</span>`).join('');
+        simResult.hidden = false;
+        simResult.innerHTML = `<div class="ai-sim-head">
+            <div><span class="muted">Score de risque prédit</span><strong class="ai-sim-score mono">${p.riskScore}<span>/100</span></strong></div>
+            <div class="ai-sim-badges">${incidentSeverityBadge(p.riskLevel)}${badge(p.isSuspicious ? 'Suspect' : 'Normal', p.isSuspicious ? 'danger' : 'success')}</div>
+          </div>
+          <div class="ai-score-bar" aria-hidden="true"><i class="ai-bar-${barTone}" style="width:${p.riskScore}%"></i></div>
+          <p class="ai-sim-meta mono">p = ${(p.riskProbability * 100).toFixed(1)}% · ${esc(p.engineMode)} · ${esc(res.role)}</p>
+          <div class="ai-factors">${factors}</div>`;
+      }catch(error){
+        simResult.hidden = false;
+        simResult.innerHTML = `<p class="form-message" role="alert">${esc(statusMessage(error))}</p>`;
+      }finally{
+        submit.disabled = false;
+        submit.textContent = 'Évaluer le risque IA';
+      }
+    }
+
+    simForm.addEventListener('submit', event => {event.preventDefault(); runSimulation();});
+    document.querySelectorAll('.ai-preset').forEach(btn => btn.addEventListener('click', () => {
+      const p = presets[btn.dataset.preset];
+      if(!p)return;
+      simForm.elements.hourOfDay.value = p.hourOfDay;
+      simForm.elements.failedAttempts15m.value = p.failedAttempts15m;
+      simForm.elements.rolePrivilegeLevel.value = String(p.rolePrivilegeLevel);
+      simForm.elements.isWeekend.checked = p.isWeekend;
+      simForm.elements.isNewIp.checked = p.isNewIp;
+      simForm.elements.twoFactorEnabled.checked = p.twoFactorEnabled;
+      runSimulation();
+    }));
+    refreshButton.addEventListener('click', () => loadInsights(true));
+    loadInsights(false);
+  }
+
   function audit(){
     const search = document.getElementById('audit-search');
     const result = document.getElementById('result-filter');
@@ -452,6 +575,7 @@
     exportButton.onclick = () => {location.assign('/api/audit/export?'+auditParams());};
     bindIncidents();
     bindTrafficRegulator();
+    bindAiInsights();
     loadSecurityOverview();
     refresh();
   }

@@ -129,6 +129,30 @@ public class WorkspaceController(AppDbContext db,UserManager<AppUser> users,IAut
         return Ok(regulator.GetCurrentDecision(target));
     }
 
+    [HttpGet("audit/ai-insights"), Authorize(Policy = "audit.read")]
+    public async Task<IActionResult> AiInsights([FromServices] AiRiskScoringService ai) =>
+        Ok(await ai.AnalyzeRecentAuditEventsAsync(db, cancellationToken: HttpContext.RequestAborted));
+
+    [HttpPost("audit/ai-simulate"), Authorize(Policy = "audit.read")]
+    public IActionResult AiSimulate(AiRiskSimulateRequest request, [FromServices] AiRiskScoringService ai)
+    {
+        var features = new AiRiskFeatures(
+            request.HourOfDay,
+            request.IsWeekend ? 1f : 0f,
+            request.FailedAttempts15m,
+            request.IsNewIp ? 1f : 0f,
+            request.RolePrivilegeLevel,
+            request.TwoFactorEnabled ? 1f : 0f);
+        var prediction = ai.Predict(features);
+        return Ok(new
+        {
+            model = ai.GetStatus(),
+            features,
+            role = AiRiskScoringService.PrivilegeToRole(features.RolePrivilegeLevel),
+            prediction
+        });
+    }
+
     [HttpGet("audit/incidents/accounts/{id}"),Authorize(Policy="audit.read")]
     public async Task<IActionResult> AccountIncident(string id, [FromServices] AuditIncidents incidents) =>
         await incidents.GetAccountBlockAsync(id) is { } detail ? Ok(detail) : NotFound(new { message = "Ce compte n’est plus verrouillé." });

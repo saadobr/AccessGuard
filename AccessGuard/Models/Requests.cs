@@ -10,3 +10,10 @@ public record BootstrapRequest([Required,MaxLength(80)]string Name,[Required,Ema
 public record MatrixRequest(bool[][] Matrix);
 public record IncidentReviewRequest(long Version, [Required,MaxLength(16)] string Status,
     [Required,MaxLength(16)] string Severity, [Required,MaxLength(12)] string Assignment, [MaxLength(1000)] string? Note);
+public record AiRiskSimulateRequest(
+    [Range(0, 23)] int HourOfDay,
+    bool IsWeekend,
+    [Range(0, 100)] int FailedAttempts15m,
+    bool IsNewIp,
+    [Range(1, 3)] int RolePrivilegeLevel,
+    bool TwoFactorEnabled);

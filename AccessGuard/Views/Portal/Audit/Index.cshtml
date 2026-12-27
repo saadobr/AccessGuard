@@ -6,7 +6,8 @@
         </div>
         <nav aria-label="Sections du centre de sécurité" class="security-nav">
             <a href="#security-overview">Activité</a>
-            <a href="#traffic-panel">Trafic & Débit</a>
+            <a href="#traffic-panel">Trafic &amp; Débit</a>
+            <a href="#ai-panel">Risque IA</a>
             <a href="#incident-panel">Incidents</a>
             <a href="#audit-journal">Journal</a>
         </nav>
@@ -40,6 +41,76 @@
             <p id="traffic-reason" class="traffic-reason" role="status">Chargement de l’analyse du trafic…</p>
             <div id="traffic-graph" class="traffic-graph" aria-label="Graphique de synthèse du trafic et du débit sur 24 heures"></div>
             <div id="traffic-legend" class="traffic-legend"></div>
+        </div>
+    </section>
+
+    <section class="panel soc-panel" id="ai-panel" aria-labelledby="ai-heading">
+        <div class="panel-header">
+            <div>
+                <h2 id="ai-heading">AI Threat Intelligence · Scoring de risque</h2>
+                <p>Analyse comportementale embarquée via ONNX Runtime (.NET natif, sans serveur Python).</p>
+            </div>
+            <div class="ai-header-actions">
+                <span id="ai-engine-badge" class="badge neutral">Chargement…</span>
+                <button type="button" class="button secondary" id="refresh-ai">Réanalyser IA</button>
+            </div>
+        </div>
+        <div class="panel-body">
+            <div id="ai-indicators" class="security-indicators" aria-live="polite"></div>
+            <div class="ai-grid">
+                <div class="ai-events-col">
+                    <h3>Événements d’authentification les plus risqués</h3>
+                    <p id="ai-events-status" class="muted" role="status">Chargement de l’analyse IA…</p>
+                    <div class="table-wrap" id="ai-events-table-wrap" hidden>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Score IA</th>
+                                    <th>Acteur</th>
+                                    <th>Événement</th>
+                                    <th>Adresse IP</th>
+                                    <th>Signaux</th>
+                                    <th>Date UTC</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ai-events-rows"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="ai-sim-card">
+                    <h3>Simuler un risque IA</h3>
+                    <p class="muted">Testez un scénario de connexion en direct avec le moteur d’inférence.</p>
+                    <div class="ai-presets" aria-label="Scénarios préconfigurés">
+                        <button type="button" class="text-button ai-preset" data-preset="normal">Normal</button>
+                        <button type="button" class="text-button ai-preset" data-preset="suspect">Suspect</button>
+                        <button type="button" class="text-button ai-preset" data-preset="critique">Critique</button>
+                    </div>
+                    <form id="ai-simulate-form" class="ai-sim-form">
+                        <div class="ai-sim-fields">
+                            <label>Heure (0–23)
+                                <input type="number" name="hourOfDay" min="0" max="23" value="3" required />
+                            </label>
+                            <label>Échecs (15 min)
+                                <input type="number" name="failedAttempts15m" min="0" max="100" value="5" required />
+                            </label>
+                            <label>Rôle
+                                <select name="rolePrivilegeLevel">
+                                    <option value="1">Employé (1)</option>
+                                    <option value="2">Auditeur (2)</option>
+                                    <option value="3" selected>Administrateur (3)</option>
+                                </select>
+                            </label>
+                        </div>
+                        <div class="ai-check-row">
+                            <label class="ai-check"><input type="checkbox" name="isWeekend" /> Week-end</label>
+                            <label class="ai-check"><input type="checkbox" name="isNewIp" checked /> Nouvelle IP</label>
+                            <label class="ai-check"><input type="checkbox" name="twoFactorEnabled" /> 2FA activée</label>
+                        </div>
+                        <button type="submit" class="button primary full">Évaluer le risque IA</button>
+                    </form>
+                    <div id="ai-sim-result" class="ai-sim-result" aria-live="polite" hidden></div>
+                </div>
+            </div>
         </div>
     </section>
 
