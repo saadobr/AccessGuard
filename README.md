@@ -78,6 +78,7 @@ Les organisations exposent un nombre croissant d'applications internes et parten
 - Inférence locale via `Microsoft.ML.OnnxRuntime` (`1.32.0`) sur le modèle `AccessGuard/Models/AI/accessguard_model.onnx` (RandomForest entraîné via `AI/train_accessguard_model.ipynb`), avec mode **fallback heuristique** automatique si le modèle est absent.
 - Analyse de 6 caractéristiques contextuelles : `HourOfDay`, `IsWeekend`, `FailedAttempts15m`, `IsNewIp`, `RolePrivilegeLevel` et `TwoFactorEnabled`.
 - Consultation des scores de risque sur les événements d'audit récents (`GET /api/audit/ai-insights`) et simulation interactive de menaces (`POST /api/audit/ai-simulate`).
+- *Module complémentaire d'entraînement hors-ligne* (`AI/train_accessguard_model.ipynb`) : jeu de données synthétique de `3 000` événements (`68 %` normaux / `32 %` suspects selon 4 profils de menaces + `~2,5 %` de bruit), découpage `80/20` stratifié, `RandomForestClassifier` (`n_estimators=120`, `max_depth=8`, `min_samples_leaf=4`, `class_weight="balanced"`), export ONNX (opset `15`, `zipmap=False`) et contrôle de parité `< 1e-5` — aucun serveur Python requis à l'exécution.
 
 #### 5. Analyse du trafic & Régulation adaptative
 - Agrégation continue (rafraîchissement toutes les `30` secondes) du trafic HTTP temps réel et de l'historique SQLite `AuditEvents` sur `14` jours par tranche horaire (`00h`–`23h`).
@@ -138,7 +139,7 @@ Les organisations exposent un nombre croissant d'applications internes et parten
 | --- | --- | --- |
 | **Backend & Framework** | **C# / .NET 10 (`net10.0`)**, **ASP.NET Core MVC & Web API** | Performances élevées, typage fort, pipeline middleware sécurisé et support natif des policies d'autorisation. |
 | **Identité & Sécurité** | **ASP.NET Core Identity (`10.0.15`)**, **TOTP** (Google Authenticator), **Data Protection (DPAPI)** via `ProtectedUserStore`, **Antiforgery CSRF** (`X-CSRF-TOKEN`), **Rate Limiting** natif, **PKCE SHA-256** (`System.Security.Cryptography`), **`MemoryCache`** | Standard industriel .NET pour la gestion des utilisateurs/mots de passe/lockout, chiffrement au repos des secrets 2FA, défense CSRF/brute-force et gestion des tickets SSO éphémères. |
-| **Intelligence Artificielle** | **`Microsoft.ML.OnnxRuntime` (`1.32.0`)**, modèle **ONNX** (`accessguard_model.onnx`, RandomForest), notebook **Jupyter / Colab** (`AI/train_accessguard_model.ipynb`) | Scoring de risque contextuel embarqué côté serveur sans dépendance externe, avec repli heuristique automatique. |
+| **Intelligence Artificielle** | Exécution : **`Microsoft.ML.OnnxRuntime` (`1.32.0`)**, modèle **ONNX** (`accessguard_model.onnx`) · Entraînement hors-ligne : **Python 3**, **`scikit-learn`**, **`skl2onnx`**, **`onnxruntime`**, **`pandas`**, **`numpy`**, **`matplotlib`** (Google Colab, `AI/train_accessguard_model.ipynb`) | Scoring de risque contextuel embarqué 100 % natif .NET côté serveur (aucun serveur Python requis à l'exécution), avec repli heuristique automatique. |
 | **Persistance & ORM** | **Entity Framework Core (`10.0.15`)**, **SQLite** (`Microsoft.EntityFrameworkCore.Sqlite`), **EF Core Migrations** | Stockage léger et autonome adapté au mono-instance, transactions sérialisées fiables pour la détection anti-brute-force et le versionnement des revues d'incidents. |
 | **Frontend** | **Razor Views (`.cshtml`)**, **HTML5**, **CSS3**, **JavaScript natif (Vanilla JS)**, **Bootstrap 5**, **jQuery Validation**, **`qrcode.min.js`**, **SVG natif**, polices **IBM Plex / Nunito** | Rendu serveur maîtrisé, génération locale des QR codes TOTP sans fuite vers un service tiers, graphiques SVG 24h intégrés sans bibliothèque lourde. |
 | **Applications compagnes** | **`SiteX`** (ASP.NET Core Web App .NET 10), **`TrafficAnalyzer`** (CLI .NET 10) | Démonstration de bout en bout du flux SSO PKCE et outil autonome d'audit/simulation du régulateur horaire. |
@@ -567,3 +568,6 @@ npm install --prefix tests
 npm test --prefix tests
 npm run test:brute-force --prefix tests
 ```
+
+### 5. Ré-entraîner le modèle IA (optionnel)
+Le modèle pré-entraîné est déjà embarqué dans le dépôt. Pour le régénérer, exécutez `AI/train_accessguard_model.ipynb` dans Google Colab (ou en local avec Python), puis placez le fichier produit `accessguard_model.onnx` dans `AccessGuard/Models/AI/accessguard_model.onnx`.
